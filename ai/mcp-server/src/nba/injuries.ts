@@ -10,8 +10,10 @@
 import { nbaFetchJson } from "./client.js";
 import { teamById } from "./teams.js";
 
+// site.web.api (not site.api): site.api answers 403 (Akamai) from datacenter
+// IPs like the prod host; site.web.api serves the same JSON without the block.
 const ESPN_INJURIES_URL =
-  "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/injuries";
+  "https://site.web.api.espn.com/apis/site/v2/sports/basketball/nba/injuries";
 
 const BROWSER_HEADERS: Record<string, string> = {
   Accept: "application/json, text/plain, */*",

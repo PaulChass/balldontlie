@@ -45,7 +45,7 @@ Front React (assets/)  ──fetch──►  API Symfony (src/Controller/MainCon
 |---|---|
 | Stats équipes / joueurs | `stats.nba.com` (measure types Base / Defense / Advanced) |
 | Calendrier & scores du soir | `cdn.nba.com` (scoreboard) |
-| Blessures | `site.api.espn.com` |
+| Blessures | `site.web.api.espn.com` |
 | Cotes | `parionssport.fdj.fr` |
 
 > ⚠️ Ces sources sont des APIs publiques non officielles : le code applique des timeouts et dégrade proprement (valeurs nulles, cache) quand elles sont indisponibles.

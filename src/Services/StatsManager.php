@@ -420,7 +420,10 @@ class StatsManager
         $fetch = static function (): array {
             $curl = curl_init();
             curl_setopt_array($curl, array(
-                CURLOPT_URL => 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/injuries',
+                // site.web.api (et non site.api) : site.api renvoie 403 (Akamai)
+                // depuis l'IP du datacenter de prod ; site.web.api sert le même
+                // JSON sans ce blocage.
+                CURLOPT_URL => 'https://site.web.api.espn.com/apis/site/v2/sports/basketball/nba/injuries',
                 CURLOPT_RETURNTRANSFER => true,
                 CURLOPT_ENCODING => '',
                 CURLOPT_MAXREDIRS => 10,

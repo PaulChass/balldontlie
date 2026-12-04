@@ -15,7 +15,7 @@ An [MCP](https://modelcontextprotocol.io) server that exposes **live, parametrab
 | `get_team_stats` | One team's per-game stats (Base / Advanced / Defense), filterable by last-N games, home/road, opponent, outcome, season type, pace | `stats.nba.com/leaguedashteamstats` |
 | `get_players_stats` | A team's full roster, per-game, sorted by minutes | `stats.nba.com/leaguedashplayerstats` |
 | `get_player_gamelog` | A player's most recent games with full box-score lines ("last N games") | `stats.nba.com/playergamelog` |
-| `get_injuries` | A team's current injury report | `site.api.espn.com` |
+| `get_injuries` | A team's current injury report | `site.web.api.espn.com` |
 | `get_head_to_head` | Composite matchup brief: season + recent form + advanced profile + season head-to-head split | orchestrates `get_team_stats` |
 
 Stats tools return numbers **keyed by API header name** (team dashboard rows in full), so each figure is traceable to a named field — the foundation for the project's factuality evals.
