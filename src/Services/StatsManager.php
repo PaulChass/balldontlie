@@ -16,6 +16,37 @@ class StatsManager
         $this->cache = $cache;
     }
 
+    /**
+     * Identifiant d'équipe stats.nba.com -> tricode. Permet de résoudre le
+     * tricode de l'infirmerie sans appel réseau (getAbvFromId interrogeait
+     * stats.nba.com juste pour ça).
+     */
+    private const NBA_ID_TRICODE = [
+        1610612737 => 'ATL', 1610612738 => 'BOS', 1610612751 => 'BKN',
+        1610612766 => 'CHA', 1610612741 => 'CHI', 1610612739 => 'CLE',
+        1610612742 => 'DAL', 1610612743 => 'DEN', 1610612765 => 'DET',
+        1610612744 => 'GSW', 1610612745 => 'HOU', 1610612754 => 'IND',
+        1610612746 => 'LAC', 1610612747 => 'LAL', 1610612763 => 'MEM',
+        1610612748 => 'MIA', 1610612749 => 'MIL', 1610612750 => 'MIN',
+        1610612740 => 'NOP', 1610612752 => 'NYK', 1610612760 => 'OKC',
+        1610612753 => 'ORL', 1610612755 => 'PHI', 1610612756 => 'PHX',
+        1610612757 => 'POR', 1610612758 => 'SAC', 1610612759 => 'SAS',
+        1610612761 => 'TOR', 1610612762 => 'UTA', 1610612764 => 'WAS',
+    ];
+
+    /**
+     * Identifiant d'équipe ESPN -> tricode NBA. Le flux ESPN des blessures
+     * regroupe les joueurs par équipe avec l'id ESPN (stable), sans tricode.
+     */
+    private const ESPN_ID_TRICODE = [
+        '1' => 'ATL', '2' => 'BOS', '3' => 'NOP', '4' => 'CHI', '5' => 'CLE',
+        '6' => 'DAL', '7' => 'DEN', '8' => 'DET', '9' => 'GSW', '10' => 'HOU',
+        '11' => 'IND', '12' => 'LAC', '13' => 'LAL', '14' => 'MIA', '15' => 'MIL',
+        '16' => 'MIN', '17' => 'BKN', '18' => 'NYK', '19' => 'ORL', '20' => 'PHI',
+        '21' => 'PHX', '22' => 'POR', '23' => 'SAC', '24' => 'SAS', '25' => 'OKC',
+        '26' => 'UTA', '27' => 'WAS', '28' => 'TOR', '29' => 'MEM', '30' => 'CHA',
+    ];
+
 
 
 
@@ -371,23 +402,25 @@ class StatsManager
 
 
     /**
-     * Scrape (une fois, mis en cache) la table complète des blessures rotowire.
+     * Récupère (une fois, mis en cache) la table complète des blessures ESPN,
+     * regroupée par tricode d'équipe : ['ATL' => [ {player,injury,status}, ... ]].
      *
-     * injury() est appelé plusieurs fois par page de match (infirmerie + modèle de
-     * proba, domicile + extérieur). Sans cache, chaque appel re-scrapait toute la
-     * table team=ALL — d'où une saturation inutile. On met donc la table décodée
-     * en cache 10 min, partagée par tous les appels. En cas d'échec de la source,
-     * on renvoie [] (jamais d'exception) et on NE met PAS le vide en cache, pour
-     * réessayer rapidement.
+     * ESPN (site.api.espn.com) est plus fiable que rotowire : flux JSON public,
+     * structuré, groupé par équipe, qui ne revient pas vide quand des absents
+     * sont connus. injury() est appelé plusieurs fois par page de match
+     * (infirmerie + modèle de proba, domicile + extérieur) : on met donc la table
+     * décodée en cache 10 min, partagée par tous les appels. En cas d'échec de la
+     * source on renvoie [] (jamais d'exception) et on NE met PAS le vide en cache,
+     * pour réessayer rapidement.
      *
-     * @return array<int,object>
+     * @return array<string,array<int,array{player:string,injury:string,status:string}>>
      */
     private function injuryTable(): array
     {
         $fetch = static function (): array {
             $curl = curl_init();
             curl_setopt_array($curl, array(
-                CURLOPT_URL => 'https://www.rotowire.com/basketball/tables/injury-report.php?team=ALL&pos=ALL',
+                CURLOPT_URL => 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/injuries',
                 CURLOPT_RETURNTRANSFER => true,
                 CURLOPT_ENCODING => '',
                 CURLOPT_MAXREDIRS => 10,
@@ -396,7 +429,10 @@ class StatsManager
                 CURLOPT_FOLLOWLOCATION => true,
                 CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
                 CURLOPT_CUSTOMREQUEST => 'GET',
-                CURLOPT_HTTPHEADER => array(),
+                CURLOPT_HTTPHEADER => array(
+                    'Accept:  application/json, text/plain, */*',
+                    'User-Agent:  Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+                ),
             ));
             $response = curl_exec($curl);
             $errno = curl_errno($curl);
@@ -406,7 +442,43 @@ class StatsManager
                 return [];
             }
             $decoded = json_decode($response);
-            return is_array($decoded) ? $decoded : [];
+            if (!is_object($decoded) || !isset($decoded->injuries) || !is_array($decoded->injuries)) {
+                return [];
+            }
+            $byTricode = [];
+            foreach ($decoded->injuries as $group) {
+                if (!is_object($group) || !isset($group->id)) {
+                    continue;
+                }
+                $tricode = self::ESPN_ID_TRICODE[(string) $group->id] ?? null;
+                if ($tricode === null || !isset($group->injuries) || !is_array($group->injuries)) {
+                    continue;
+                }
+                $rows = [];
+                foreach ($group->injuries as $entry) {
+                    if (!is_object($entry)) {
+                        continue;
+                    }
+                    $player = '';
+                    if (isset($entry->athlete) && is_object($entry->athlete) && isset($entry->athlete->displayName)) {
+                        $player = (string) $entry->athlete->displayName;
+                    }
+                    if ($player === '') {
+                        continue;
+                    }
+                    $injury = '';
+                    if (isset($entry->details) && is_object($entry->details) && isset($entry->details->type)) {
+                        $injury = (string) $entry->details->type;
+                    }
+                    $rows[] = [
+                        'player' => $player,
+                        'injury' => $injury,
+                        'status' => isset($entry->status) ? (string) $entry->status : '',
+                    ];
+                }
+                $byTricode[$tricode] = $rows;
+            }
+            return $byTricode;
         };
 
         if ($this->cache === null) {
@@ -414,7 +486,7 @@ class StatsManager
         }
 
         try {
-            $item = $this->cache->getItem('rotowire_injury_table');
+            $item = $this->cache->getItem('espn_injury_table');
             if ($item->isHit()) {
                 $cached = $item->get();
                 return is_array($cached) ? $cached : [];
@@ -440,21 +512,10 @@ class StatsManager
      */
     public function injury($teamId)
     {
-        $team_abv = $this->getAbvFromId($teamId);
+        $team_abv = self::NBA_ID_TRICODE[(int) $teamId] ?? $this->getAbvFromId($teamId);
         $table = $this->injuryTable();
-        $infirmerie = [];
-        foreach ($table as $row) {
-            if (!is_object($row) || !isset($row->team) || $row->team !== $team_abv) {
-                continue;
-            }
-            $infirmerie[] = [
-                'player' => isset($row->player) ? (string) $row->player : '',
-                'injury' => isset($row->injury) ? (string) $row->injury : '',
-                'status' => isset($row->status) ? (string) $row->status : '',
-            ];
-        }
 
-        return $infirmerie;
+        return $table[$team_abv] ?? [];
     }
 
     public function twitter($teamId){

@@ -12,7 +12,7 @@ export function registerInjuryTools(server: McpServer): void {
     "get_injuries",
     {
       title: "Team injuries",
-      description: `Current injury report for one NBA team: each listed player with their injury and status (out, questionable, probable, ...). Source: Rotowire.
+      description: `Current injury report for one NBA team: each listed player with their injury and status (out, questionable, probable, ...). Source: ESPN.
 
 Use this to factor availability into a matchup preview. team_id comes from resolve_team.
 

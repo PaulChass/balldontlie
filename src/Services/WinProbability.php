@@ -130,7 +130,7 @@ class WinProbability
         return $pointsPerGame * self::INJURY_DAMPING * self::statusWeight($status);
     }
 
-    /** Normalise un nom pour comparer blessés (rotowire) et stats joueurs (NBA). */
+    /** Normalise un nom pour comparer blessés (ESPN) et stats joueurs (NBA). */
     public static function normalizeName(string $name): string
     {
         $name = strtolower(trim($name));
