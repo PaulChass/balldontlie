@@ -1,14 +1,17 @@
 /**
  * Port of the PHP `StatsManager::injury`.
  *
- * Source: Rotowire's public NBA injury-report table (JSON). We filter by team,
- * reconciling Rotowire's team codes with NBA tricodes where they differ.
+ * Source: ESPN's public NBA injuries feed (JSON). It is more reliable than the
+ * previous Rotowire table — it does not come back empty when injuries are known
+ * — and it groups players by team, so one request covers the whole league. The
+ * feed identifies teams by ESPN's own stable team id (no tricode in the
+ * payload), which we map to the NBA tricode to filter by team.
  */
 import { nbaFetchJson } from "./client.js";
 import { teamById } from "./teams.js";
 
-const ROTOWIRE_URL =
-  "https://www.rotowire.com/basketball/tables/injury-report.php?team=ALL&pos=ALL";
+const ESPN_INJURIES_URL =
+  "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/injuries";
 
 const BROWSER_HEADERS: Record<string, string> = {
   Accept: "application/json, text/plain, */*",
@@ -16,29 +19,35 @@ const BROWSER_HEADERS: Record<string, string> = {
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
 };
 
-/** Rotowire team code -> NBA tricode, for the handful that differ. */
-const ROTOWIRE_ALIASES: Record<string, string> = {
-  GS: "GSW", NO: "NOP", NY: "NYK", SA: "SAS",
-  PHO: "PHX", WSH: "WAS", UTAH: "UTA",
+/** ESPN team id -> NBA tricode (the injuries feed carries no tricode). */
+const ESPN_ID_TO_TRICODE: Record<string, string> = {
+  "1": "ATL", "2": "BOS", "3": "NOP", "4": "CHI", "5": "CLE",
+  "6": "DAL", "7": "DEN", "8": "DET", "9": "GSW", "10": "HOU",
+  "11": "IND", "12": "LAC", "13": "LAL", "14": "MIA", "15": "MIL",
+  "16": "MIN", "17": "BKN", "18": "NYK", "19": "ORL", "20": "PHI",
+  "21": "PHX", "22": "POR", "23": "SAC", "24": "SAS", "25": "OKC",
+  "26": "UTA", "27": "WAS", "28": "TOR", "29": "MEM", "30": "CHA",
 };
 
-interface RotowireRow {
-  player?: string;
-  team?: string;
-  injury?: string;
+interface EspnInjuryEntry {
   status?: string;
+  athlete?: { displayName?: string };
+  details?: { type?: string };
+}
+
+interface EspnTeamGroup {
+  id?: string | number;
+  injuries?: EspnInjuryEntry[];
+}
+
+interface EspnInjuriesResponse {
+  injuries?: EspnTeamGroup[];
 }
 
 export interface InjuryEntry {
   player: string;
   injury: string;
   status: string;
-}
-
-/** Normalise a Rotowire team code to an NBA tricode. */
-function toTricode(code: string): string {
-  const upper = code.toUpperCase();
-  return ROTOWIRE_ALIASES[upper] ?? upper;
 }
 
 /** Current injury report for one team. */
@@ -49,19 +58,24 @@ export async function getInjuries(
   const team = teamById(teamId);
   if (!team) throw new Error(`Unknown team id ${teamId}.`);
 
-  const rows = await nbaFetchJson<RotowireRow[]>(
-    ROTOWIRE_URL,
-    "rotowire.com",
+  const payload = await nbaFetchJson<EspnInjuriesResponse>(
+    ESPN_INJURIES_URL,
+    "espn.com",
     signal,
     BROWSER_HEADERS,
   );
-  if (!Array.isArray(rows)) return [];
+  if (!payload || !Array.isArray(payload.injuries)) return [];
 
-  return rows
-    .filter((r) => r.team && toTricode(r.team) === team.tricode)
-    .map((r) => ({
-      player: r.player ?? "",
-      injury: r.injury ?? "",
-      status: r.status ?? "",
-    }));
+  const group = payload.injuries.find(
+    (g) => g && ESPN_ID_TO_TRICODE[String(g.id)] === team.tricode,
+  );
+  if (!group || !Array.isArray(group.injuries)) return [];
+
+  return group.injuries
+    .map((e) => ({
+      player: e.athlete?.displayName ?? "",
+      injury: e.details?.type ?? "",
+      status: e.status ?? "",
+    }))
+    .filter((e) => e.player !== "");
 }

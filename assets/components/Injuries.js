@@ -84,7 +84,7 @@ function Injuries(props) {
 
   return (
     <div>
-      <h1 className="text-white fs-2 text-center p-3 m-3">Infirmerie (source rotowire)</h1>
+      <h1 className="text-white fs-2 text-center p-3 m-3">Infirmerie (source ESPN)</h1>
       {loading && (
         <div className="text-white text-center">
           <em>Chargement de l'infirmerie…</em>
